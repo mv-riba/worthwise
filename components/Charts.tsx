@@ -28,6 +28,7 @@ export function LineChart({ months, series, currency, height = 240 }: { months: 
   const x = (i: number) => (months.length === 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (months.length - 1));
   const y = (v: number) => T + ((hi - v) * (H - T - B)) / (hi - lo);
   const ticks = niceTicks(lo, hi);
+  // Labels are spaced back from the latest month, so it is always labelled and never crowds its neighbour.
   const labelEvery = Math.max(1, Math.ceil(months.length / 8));
 
   return (
@@ -48,7 +49,7 @@ export function LineChart({ months, series, currency, height = 240 }: { months: 
           </g>
         ))}
         {lo < 0 && hi > 0 && <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke="#c9bfa9" />}
-        {months.map((m, i) => (i % labelEvery === 0 || i === months.length - 1) && (
+        {months.map((m, i) => (months.length - 1 - i) % labelEvery === 0 && (
           <text key={m} x={x(i)} y={H - 8} textAnchor="middle" fontSize="11" fill="#77718f">{monthLabel(m)}</text>
         ))}
         {series.map((s, si) => {
@@ -132,7 +133,7 @@ export function BarPairs({ months, a, b, currency }: {
             <g key={m}>
               {bar(a.values[i], cx - bw - 2, a.color, a.name, m)}
               {bar(b.values[i], cx + 2, b.color, b.name, m)}
-              {(i % labelEvery === 0 || i === months.length - 1) && (
+              {(months.length - 1 - i) % labelEvery === 0 && (
                 <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="#77718f">{monthLabel(m)}</text>
               )}
             </g>
