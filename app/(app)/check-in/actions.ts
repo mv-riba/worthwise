@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/session';
 import { withUser } from '@/lib/db';
-import { getAccounts } from '@/lib/data';
+import { getAccounts, getCheckin } from '@/lib/data';
 import { cryptoQuote, ensureRatesForMonth } from '@/lib/external';
 import { saveIndexValue } from '@/lib/valuation';
 import { CURRENCIES, isDebt, monthStart, parseMonthParam, toNumber } from '@/lib/core/constants';
@@ -19,7 +19,10 @@ export async function saveCheckin(fd: FormData) {
 
   await withUser(userId, async (db) => {
     const accounts = await getAccounts(db, userId);
-    await ensureRatesForMonth(db, month, [...accounts.map((a) => a.currency), spendingCurrency, profile.display_currency]);
+    // The first check-in of the current month fixes that month's exchange rates.
+    // Editing it later, or opening the dashboard, keeps the same rates.
+    const firstCheckin = month === monthStart() && !(await getCheckin(db, month));
+    await ensureRatesForMonth(db, month, [...accounts.map((a) => a.currency), spendingCurrency, profile.display_currency], { lock: firstCheckin });
 
     for (const a of accounts) {
       let value = toNumber(fd.get(`bal:${a.id}`));
