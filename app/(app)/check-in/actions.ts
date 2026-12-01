@@ -16,10 +16,13 @@ export async function saveCheckin(fd: FormData) {
   const income = toNumber(fd.get('income')); // empty = not entered
   const incomeCurrency = String(fd.get('income_currency') ?? profile.display_currency);
   if (!(CURRENCIES as readonly string[]).includes(incomeCurrency)) redirect('/check-in?error=currency');
+  const spending = toNumber(fd.get('spending')); // last month's spendings; empty = not entered
+  const spendingCurrency = String(fd.get('spending_currency') ?? incomeCurrency);
+  if (!(CURRENCIES as readonly string[]).includes(spendingCurrency)) redirect('/check-in?error=currency');
 
   await withUser(userId, async (db) => {
     const accounts = await getAccounts(db, userId);
-    await ensureRatesForMonth(db, month, [...accounts.map((a) => a.currency), incomeCurrency, profile.display_currency]);
+    await ensureRatesForMonth(db, month, [...accounts.map((a) => a.currency), incomeCurrency, spendingCurrency, profile.display_currency]);
 
     for (const a of accounts) {
       let value = toNumber(fd.get(`bal:${a.id}`));
@@ -60,16 +63,11 @@ export async function saveCheckin(fd: FormData) {
     }
 
     await db.query(
-      `insert into checkins (user_id, month, income, income_currency) values ($1, $2, $3, $4)
-       on conflict (user_id, month) do update set income = excluded.income, income_currency = excluded.income_currency, completed_at = now()`,
-      [userId, month, income, incomeCurrency],
+      `insert into checkins (user_id, month, income, income_currency, spending, spending_currency) values ($1, $2, $3, $4, $5, $6)
+       on conflict (user_id, month) do update set income = excluded.income, income_currency = excluded.income_currency,
+         spending = excluded.spending, spending_currency = excluded.spending_currency, completed_at = now()`,
+      [userId, month, income, incomeCurrency, spending === null ? null : Math.abs(spending), spendingCurrency],
     );
-    // Store this month's spending estimate (in the income currency) alongside the check-in.
-    const s = await db.query<{ spending: number | null }>(
-      'select spending from household_monthly_summary($1) where is_me and month = $2',
-      [incomeCurrency, month],
-    );
-    await db.query('update checkins set estimated_spending = $3 where user_id = $1 and month = $2', [userId, month, s.rows[0]?.spending ?? null]);
   });
 
   revalidatePath('/', 'layout');

@@ -114,7 +114,7 @@ export async function getPropertyValues(db: Db, accountIds: string[]): Promise<P
 }
 
 export async function getCheckin(db: Db, month: string) {
-  const r = await db.query<{ month: string; income: number; income_currency: string; estimated_spending: number | null }>(
+  const r = await db.query<{ month: string; income: number; income_currency: string; spending: number | null; spending_currency: string | null }>(
     'select * from checkins where user_id = app_uid() and month = $1',
     [month],
   );

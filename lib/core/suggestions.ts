@@ -47,7 +47,7 @@ export function buildSuggestions(i: SuggestionInput): Suggestion[] {
       title: 'A large cash balance may be earning little interest',
       body:
         `You have about ${f(i.lowInterestCash)} in accounts with low or unknown interest` +
-        (monthsOfCash ? `, roughly ${monthsOfCash.toFixed(0)} months of your estimated spending` : '') +
+        (monthsOfCash ? `, roughly ${monthsOfCash.toFixed(0)} months of your spending` : '') +
         '. People in this situation often keep 3–6 months of spending as an emergency fund and look at higher-interest savings accounts, fixed-term savings or long-term investing for the rest.',
     });
   }
@@ -58,7 +58,7 @@ export function buildSuggestions(i: SuggestionInput): Suggestion[] {
       id: 'buffer',
       tone: 'coral',
       title: 'Your easy-access cash covers less than 3 months of spending',
-      body: `Easy-access cash is about ${monthsOfCash.toFixed(1)} months of your estimated spending (${f(spend!)} a month). Many people aim for a buffer of 3–6 months before taking on investment risk.`,
+      body: `Easy-access cash is about ${monthsOfCash.toFixed(1)} months of your spending (${f(spend!)} a month). Many people aim for a buffer of 3–6 months before taking on investment risk.`,
     });
   }
 
@@ -100,8 +100,8 @@ export function buildSuggestions(i: SuggestionInput): Suggestion[] {
     out.push({
       id: 'overspend',
       tone: 'coral',
-      title: 'Estimated spending is higher than income lately',
-      body: `Over recent months, estimated spending (${f(spend)} a month) has been above income (${f(inc)} a month). The estimate can be thrown off by one-off transfers, but if the pattern continues, a simple monthly budget can help show where the money goes.`,
+      title: 'Spending is higher than income lately',
+      body: `Over recent months, spending (${f(spend)} a month) has been above income (${f(inc)} a month). If the pattern continues, a simple monthly budget can help show where the money goes.`,
     });
   }
 
@@ -112,7 +112,7 @@ export function buildSuggestions(i: SuggestionInput): Suggestion[] {
       id: 'growth',
       tone: 'periwinkle',
       title: 'Your assets are growing faster than you spend',
-      body: `Your investments, pensions and property grew by about ${f(growth)} a month recently – more than your estimated monthly spending of ${f(spend)}. Growth like this can swing from month to month, so it is worth looking at the longer trend too.`,
+      body: `Your investments, pensions and property grew by about ${f(growth)} a month recently – more than your monthly spending of ${f(spend)}. Growth like this can swing from month to month, so it is worth looking at the longer trend too.`,
     });
   }
 

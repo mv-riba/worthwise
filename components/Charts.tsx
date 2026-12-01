@@ -98,7 +98,7 @@ export function BarPairs({ months, a, b, currency }: {
 }) {
   const W = 720, H = 220, L = 70, R = 10, T = 12, B = 30;
   const all = [...a.values, ...b.values].filter((v): v is number => typeof v === 'number');
-  if (!all.length) return <p className="muted small">Spending estimates appear from your second check-in onwards.</p>;
+  if (!all.length) return <p className="muted small">Spendings appear once you enter them at check-in; portfolio growth from your second check-in onwards.</p>;
   const lo = Math.min(0, ...all), hi = Math.max(0, ...all);
   const [ylo, yhi] = niceRange(lo, hi);
   const y = (v: number) => T + ((yhi - v) * (H - T - B)) / (yhi - ylo);

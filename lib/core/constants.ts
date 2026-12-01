@@ -35,7 +35,7 @@ export const CATEGORY_OF: Record<AccountType, Category> = {
   loan: 'Other debts',
 };
 
-/** Accounts whose month-on-month change feeds the spending estimate. */
+/** Cash accounts (bank, credit cards, easy-access savings), kept apart from portfolio growth. */
 export function isCashForSpending(type: string, isFixed: boolean) {
   return type === 'bank' || type === 'credit_card' || (type === 'savings' && !isFixed);
 }

@@ -105,13 +105,15 @@ create table if not exists ownership_shares (
 create index if not exists ownership_user_idx on ownership_shares(user_id);
 
 -- Check-ins: one per person per month, with that month's income and the
--- estimated spending worked out when the check-in was saved.
+-- amount spent last month, as typed in at the check-in.
 create table if not exists checkins (
   user_id             text not null references profiles(user_id) on delete cascade,
   month               date not null check (month = date_trunc('month', month)::date),
-  income              numeric(14,2),                       -- empty = not entered (no spending estimate)
+  income              numeric(14,2),                       -- empty = not entered
   income_currency     char(3) not null,
-  estimated_spending  numeric(14,2),
+  estimated_spending  numeric(14,2),                       -- no longer used (old calculated estimate)
+  spending            numeric(14,2),                       -- last month's spendings, typed in; empty = not entered
+  spending_currency   char(3),
   completed_at        timestamptz not null default now(),
   primary key (user_id, month)
 );
@@ -169,6 +171,9 @@ alter table snapshots add column if not exists unit_price numeric(24,8);
 alter table snapshots add column if not exists price_source text;
 alter table checkins alter column income drop not null;
 alter table checkins alter column income drop default;
+-- Last month's spendings are typed in at check-in (replaces the calculated estimate)
+alter table checkins add column if not exists spending numeric(14,2);
+alter table checkins add column if not exists spending_currency char(3);
 
 -- Security hardening (v3)
 alter table households alter column invite_code set default new_invite_code();
@@ -421,8 +426,7 @@ language sql stable security definer set search_path = public as $$
     case when t.has_prev then round(t.cash_change, 2) end,
     case when t.has_prev then round(t.other_change, 2) end,
     round(fx(c.income, c.income_currency, p_display, t.month), 2),
-    case when t.has_prev and c.income is not null
-         then round(fx(c.income, c.income_currency, p_display, t.month) - t.cash_change, 2) end
+    round(fx(c.spending, coalesce(c.spending_currency, c.income_currency), p_display, t.month), 2)
   from totals t
   join members m on m.user_id = t.user_id
   left join checkins c on c.user_id = t.user_id and c.month = t.month

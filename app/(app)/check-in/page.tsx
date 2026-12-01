@@ -65,24 +65,21 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
           <input type="hidden" name="month" value={safeMonth} />
           <div className="card">
             <h2>Income this month</h2>
-            <p className="small muted">Your take-home pay plus any other money that came in this month (after tax).</p>
-            <details className="small" style={{ marginBottom: 12 }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--peri-deep)' }}>Why does Worthwise need my income?</summary>
-              <p style={{ marginTop: 8 }}>
-                Your balances show <em>how much</em> your cash changed, but not <em>why</em>. If your bank and savings went up by €500,
-                you might have earned €3,000 and spent €2,500 – or earned €5,000 and spent €4,500. Income is the missing piece:
-              </p>
-              <p style={{ margin: '0 0 8px', padding: '8px 12px', background: 'var(--cream)', borderRadius: 12 }}>
-                <strong>Spending ≈ income − change in cash</strong><br />€3,000 income − €500 more in the bank = about <strong>€2,500 spent</strong>
-              </p>
-              <p style={{ marginBottom: 0 }}>
-                That’s how Worthwise can estimate your monthly spending without connecting to your bank. Leave it empty if you’d rather not –
-                everything else still works, you just won’t see a spending estimate.
-              </p>
-            </details>
+            <p className="small muted">Your take-home pay plus any other money that came in this month (after tax). Optional.</p>
             <div className="row">
               <input name="income" type="text" inputMode="decimal" defaultValue={d.checkin?.income ?? ''} placeholder="0" style={{ maxWidth: 220 }} aria-label="Income" />
               <select name="income_currency" defaultValue={d.checkin?.income_currency ?? profile.display_currency} style={{ maxWidth: 110 }} aria-label="Income currency">
+                {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Last month’s spendings</h2>
+            <p className="small muted">The total you spent last month, for example from your bank app’s monthly summary. Optional.</p>
+            <div className="row">
+              <input name="spending" type="text" inputMode="decimal" defaultValue={d.checkin?.spending ?? ''} placeholder="0" style={{ maxWidth: 220 }} aria-label="Last month’s spendings" />
+              <select name="spending_currency" defaultValue={d.checkin?.spending_currency ?? d.checkin?.income_currency ?? profile.display_currency} style={{ maxWidth: 110 }} aria-label="Spendings currency">
                 {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </div>

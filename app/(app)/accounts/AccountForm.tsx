@@ -149,7 +149,7 @@ export function AccountForm(props: {
         <div className="field">
           <label className="check">
             <input type="checkbox" name="is_fixed" defaultChecked={a?.is_fixed} />
-            <span>Fixed account (no deposits or withdrawals)<br /><span className="hint">Any rise is counted as interest and left out of the spending estimate.</span></span>
+            <span>Fixed account (no deposits or withdrawals)<br /><span className="hint">Any rise is counted as interest, under portfolio growth.</span></span>
           </label>
         </div>
       )}

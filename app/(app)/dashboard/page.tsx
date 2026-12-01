@@ -38,9 +38,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const prev = n > 1 ? s.netWorth[n - 2] : null;
   const change = latest !== null && prev !== null ? latest - prev : null;
 
-  // latest month that has a spending estimate
+  // latest month with portfolio growth, and latest check-in with last month's spendings
   let si = -1;
-  for (let i = n - 1; i >= 0; i--) if (s.spending[i] !== null || s.otherChange[i] !== null) { si = i; break; }
+  for (let i = n - 1; i >= 0; i--) if (s.otherChange[i] !== null) { si = i; break; }
+  let sp_i = -1;
+  for (let i = n - 1; i >= 0; i--) if (s.spending[i] !== null) { sp_i = i; break; }
 
   const partnerName = partners.map((p) => p.name || p.email).join(' & ') || 'Partner';
   const title = view === 'me' ? 'My net worth' : view === 'partner' ? `${partnerName}’s net worth` : 'Our combined net worth';
@@ -96,11 +98,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {n > 0 && <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>As of {monthLabel(s.months[n - 1], 'long')}</p>}
         </div>
         <div className="card">
-          <div className="card-title">Estimated spending {si >= 0 && `· ${monthLabel(s.months[si])}`}</div>
-          <div className="mid num">{si >= 0 ? formatMoney(s.spending[si], display) : '–'}</div>
+          <div className="card-title">Last month’s spendings</div>
+          <div className="mid num">{sp_i >= 0 ? formatMoney(s.spending[sp_i], display) : '–'}</div>
           <p className="small muted" style={{ marginBottom: 0 }}>
-            {si >= 0 && s.income[si] !== null ? <>Income {formatMoney(s.income[si], display)} minus the change in your cash accounts. </> : 'Add your income at check-in to see this. '}
-            <span className="tag">Estimate</span>
+            {sp_i >= 0 ? <>As entered at your {monthLabel(s.months[sp_i], 'long')} check-in.</> : 'Add what you spent last month at your check-in to see this.'}
           </p>
         </div>
         <div className="card">
@@ -154,12 +155,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <h2>Spending and growth by month</h2>
           <BarPairs
             months={s.months.slice(-12)}
-            a={{ name: 'Estimated spending', color: '#f2846c', values: s.spending.slice(-12) }}
+            a={{ name: 'Spendings', color: '#f2846c', values: s.spending.slice(-12) }}
             b={{ name: 'Portfolio growth', color: '#7c85f0', values: s.otherChange.slice(-12) }}
             currency={display}
           />
           <p className="tiny muted" style={{ marginTop: 8, marginBottom: 0 }}>
-            Spending is estimated as income minus the change in bank, savings and credit card balances. Fixed savings, investments, pensions, property and crypto are left out; interest on other accounts is ignored.
+            Spendings are the amounts you entered as last month’s spendings, shown under the month of that check-in. Portfolio growth is the change in investments, pensions, property, crypto, fixed savings and mortgages.
           </p>
         </div>
 
