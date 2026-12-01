@@ -36,7 +36,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <div className="card">
           <table className="table">
             <thead>
-              <tr><th>Month</th><th className="right">Net worth</th><th className="right">Income</th><th className="right">Last month’s spendings</th><th className="right">Balances you entered</th><th></th></tr>
+              <tr><th>Month</th><th className="right">Net worth</th><th className="right">Last month’s spendings</th><th className="right">Balances you entered</th><th></th></tr>
             </thead>
             <tbody>
               {months.map((m) => {
@@ -45,7 +45,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   <tr key={m}>
                     <td><strong>{monthLabel(m, 'long')}</strong></td>
                     <td className="right num">{formatMoney(r?.net_worth ?? null, display)}</td>
-                    <td className="right num">{d.checkins.has(m) ? formatMoney(r?.income ?? null, display) : '–'}</td>
                     <td className="right num">{formatMoney(r?.spending ?? null, display)}</td>
                     <td className="right num">{d.counts.get(m) ?? 0}</td>
                     <td className="right">
@@ -63,7 +62,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             </tbody>
           </table>
           <p className="tiny muted" style={{ marginTop: 10, marginBottom: 0 }}>
-            Deleting a month removes your income and the balances you entered for that month. Balances your partner entered for joint accounts are kept.
+            Deleting a month removes your spendings and the balances you entered for that month. Balances your partner entered for joint accounts are kept.
           </p>
         </div>
       )}

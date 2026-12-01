@@ -13,16 +13,13 @@ export async function saveCheckin(fd: FormData) {
   const { userId, profile } = await requireUser();
   const month = parseMonthParam(String(fd.get('month') ?? '')) ?? monthStart();
   if (month > monthStart()) redirect('/check-in?error=future');
-  const income = toNumber(fd.get('income')); // empty = not entered
-  const incomeCurrency = String(fd.get('income_currency') ?? profile.display_currency);
-  if (!(CURRENCIES as readonly string[]).includes(incomeCurrency)) redirect('/check-in?error=currency');
   const spending = toNumber(fd.get('spending')); // last month's spendings; empty = not entered
-  const spendingCurrency = String(fd.get('spending_currency') ?? incomeCurrency);
+  const spendingCurrency = String(fd.get('spending_currency') ?? profile.display_currency);
   if (!(CURRENCIES as readonly string[]).includes(spendingCurrency)) redirect('/check-in?error=currency');
 
   await withUser(userId, async (db) => {
     const accounts = await getAccounts(db, userId);
-    await ensureRatesForMonth(db, month, [...accounts.map((a) => a.currency), incomeCurrency, spendingCurrency, profile.display_currency]);
+    await ensureRatesForMonth(db, month, [...accounts.map((a) => a.currency), spendingCurrency, profile.display_currency]);
 
     for (const a of accounts) {
       let value = toNumber(fd.get(`bal:${a.id}`));
@@ -63,10 +60,10 @@ export async function saveCheckin(fd: FormData) {
     }
 
     await db.query(
-      `insert into checkins (user_id, month, income, income_currency, spending, spending_currency) values ($1, $2, $3, $4, $5, $6)
-       on conflict (user_id, month) do update set income = excluded.income, income_currency = excluded.income_currency,
-         spending = excluded.spending, spending_currency = excluded.spending_currency, completed_at = now()`,
-      [userId, month, income, incomeCurrency, spending === null ? null : Math.abs(spending), spendingCurrency],
+      // income is no longer asked for; income_currency is required by the table, so it mirrors the spendings currency
+      `insert into checkins (user_id, month, income, income_currency, spending, spending_currency) values ($1, $2, null, $3, $4, $3)
+       on conflict (user_id, month) do update set spending = excluded.spending, spending_currency = excluded.spending_currency, completed_at = now()`,
+      [userId, month, spendingCurrency, spending === null ? null : Math.abs(spending)],
     );
   });
 

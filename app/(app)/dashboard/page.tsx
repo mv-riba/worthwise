@@ -5,7 +5,7 @@ import { getAccounts, getCheckin, getMembers, getSummary, firstSnapshotMonth } f
 import { backfillRates, ensureRatesForMonth, latestRates } from '@/lib/external';
 import { CURRENCIES, TYPE_LABELS, formatMoney, monthLabel, monthStart } from '@/lib/core/constants';
 import { DISCLAIMER } from '@/lib/core/suggestions';
-import { buildSeries, categoryBreakdown, propertyCards, suggestionsFor, type View } from '@/lib/dashboard';
+import { FORECAST_MONTHS, buildSeries, categoryBreakdown, expectedSpending, propertyCards, suggestionsFor, type View } from '@/lib/dashboard';
 import { BarPairs, Change, LineChart } from '@/components/Charts';
 
 const CAT_COLORS: Record<string, string> = {
@@ -43,6 +43,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   for (let i = n - 1; i >= 0; i--) if (s.otherChange[i] !== null) { si = i; break; }
   let sp_i = -1;
   for (let i = n - 1; i >= 0; i--) if (s.spending[i] !== null) { sp_i = i; break; }
+  const expected = expectedSpending(s);
 
   const partnerName = partners.map((p) => p.name || p.email).join(' & ') || 'Partner';
   const title = view === 'me' ? 'My net worth' : view === 'partner' ? `${partnerName}’s net worth` : 'Our combined net worth';
@@ -98,11 +99,24 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {n > 0 && <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>As of {monthLabel(s.months[n - 1], 'long')}</p>}
         </div>
         <div className="card">
-          <div className="card-title">Last month’s spendings</div>
+          <div className="card-title">{view === 'us' ? 'Our' : view === 'partner' ? `${partnerName}’s` : 'Last month’s'} spendings</div>
           <div className="mid num">{sp_i >= 0 ? formatMoney(s.spending[sp_i], display) : '–'}</div>
-          <p className="small muted" style={{ marginBottom: 0 }}>
-            {sp_i >= 0 ? <>As entered at your {monthLabel(s.months[sp_i], 'long')} check-in.</> : 'Add what you spent last month at your check-in to see this.'}
+          <p className="small muted" style={{ marginBottom: 8 }}>
+            {sp_i >= 0
+              ? <>Entered at the {monthLabel(s.months[sp_i], 'long')} check-in{view === 'us' && !s.spendingComplete[sp_i] ? ' – not everyone has entered theirs yet' : ''}.</>
+              : 'Add what you spent last month at your check-in to see this.'}
           </p>
+          {expected && (
+            <p className="small" style={{ marginBottom: 0 }}>
+              Expected per month: <strong className="num">{formatMoney(expected.value, display)}</strong>{' '}
+              <span className="tag">Estimate</span>
+              <br />
+              <span className="tiny muted">
+                The middle value of the last {expected.months === 1 ? 'month' : `${expected.months} months`}{view === 'us' ? ' where you both entered spendings' : ''}, so one-off spikes don’t skew it.
+                {expected.months < 3 && ' It gets steadier as you add more months.'}
+              </span>
+            </p>
+          )}
         </div>
         <div className="card">
           <div className="card-title">Portfolio growth {si >= 0 && `· ${monthLabel(s.months[si])}`}</div>
@@ -160,7 +174,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             currency={display}
           />
           <p className="tiny muted" style={{ marginTop: 8, marginBottom: 0 }}>
-            Spendings are the amounts you entered as last month’s spendings, shown under the month of that check-in. Portfolio growth is the change in investments, pensions, property, crypto, fixed savings and mortgages.
+            Spendings are the amounts entered as last month’s spendings, shown under the month of that check-in{view === 'us' ? ', added up for both of you' : ''}. The expected figure is the middle value of the last {FORECAST_MONTHS} months. Portfolio growth is the change in investments, pensions, property, crypto, fixed savings and mortgages.
           </p>
         </div>
 
