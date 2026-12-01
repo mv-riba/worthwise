@@ -64,22 +64,11 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
         <form action={saveCheckin} className="stack">
           <input type="hidden" name="month" value={safeMonth} />
           <div className="card">
-            <h2>Income this month</h2>
-            <p className="small muted">Your take-home pay plus any other money that came in this month (after tax). Optional.</p>
-            <div className="row">
-              <input name="income" type="text" inputMode="decimal" defaultValue={d.checkin?.income ?? ''} placeholder="0" style={{ maxWidth: 220 }} aria-label="Income" />
-              <select name="income_currency" defaultValue={d.checkin?.income_currency ?? profile.display_currency} style={{ maxWidth: 110 }} aria-label="Income currency">
-                {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-              </select>
-            </div>
-          </div>
-
-          <div className="card">
             <h2>Last month’s spendings</h2>
-            <p className="small muted">The total you spent last month, for example from your bank app’s monthly summary. Optional.</p>
+            <p className="small muted">The total you personally spent last month, for example from your bank app’s monthly summary. Your partner enters their own, and the combined view adds them up.</p>
             <div className="row">
               <input name="spending" type="text" inputMode="decimal" defaultValue={d.checkin?.spending ?? ''} placeholder="0" style={{ maxWidth: 220 }} aria-label="Last month’s spendings" />
-              <select name="spending_currency" defaultValue={d.checkin?.spending_currency ?? d.checkin?.income_currency ?? profile.display_currency} style={{ maxWidth: 110 }} aria-label="Spendings currency">
+              <select name="spending_currency" defaultValue={d.checkin?.spending_currency ?? profile.display_currency} style={{ maxWidth: 110 }} aria-label="Spendings currency">
                 {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </div>

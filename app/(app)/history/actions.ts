@@ -7,7 +7,7 @@ import { withUser } from '@/lib/db';
 import { parseMonthParam } from '@/lib/core/constants';
 
 /**
- * Deletes one month's check-in: your income for that month and the balances you
+ * Deletes one month's check-in: your spendings for that month and the balances you
  * entered that month. Balances your partner entered for joint accounts are kept.
  */
 export async function deleteCheckin(fd: FormData): Promise<{ error: string } | void> {

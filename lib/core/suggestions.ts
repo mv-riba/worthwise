@@ -22,8 +22,8 @@ export type SuggestionInput = {
   grossAssets: number;
   hasPension: boolean;
   /** Most recent months first; null where unknown. */
-  recentSpending: (number | null)[];
-  recentIncome: (number | null)[];
+  /** Expected monthly spending (median of recent months); null if not entered yet. */
+  expectedSpending: number | null;
   recentGrowth: (number | null)[]; // change in non-cash holdings per month
 };
 
@@ -35,7 +35,7 @@ const avg = (xs: (number | null)[]) => {
 export function buildSuggestions(i: SuggestionInput): Suggestion[] {
   const out: Suggestion[] = [];
   const f = (n: number) => formatMoney(n, i.currency);
-  const spend = avg(i.recentSpending.slice(0, 3));
+  const spend = i.expectedSpending;
   const monthsOfCash = spend && spend > 0 ? i.easyAccessCash / spend : null;
 
   // 1. Large cash balance earning little interest
@@ -94,17 +94,6 @@ export function buildSuggestions(i: SuggestionInput): Suggestion[] {
     });
   }
 
-  // 5. Spending vs income
-  const inc = avg(i.recentIncome.slice(0, 3));
-  if (spend !== null && inc !== null && inc > 0 && spend > inc * 1.05) {
-    out.push({
-      id: 'overspend',
-      tone: 'coral',
-      title: 'Spending is higher than income lately',
-      body: `Over recent months, spending (${f(spend)} a month) has been above income (${f(inc)} a month). If the pattern continues, a simple monthly budget can help show where the money goes.`,
-    });
-  }
-
   // 6. Growth compared with spending
   const growth = avg(i.recentGrowth.slice(0, 3));
   if (growth !== null && spend !== null && spend > 0 && growth > spend) {
@@ -112,7 +101,7 @@ export function buildSuggestions(i: SuggestionInput): Suggestion[] {
       id: 'growth',
       tone: 'periwinkle',
       title: 'Your assets are growing faster than you spend',
-      body: `Your investments, pensions and property grew by about ${f(growth)} a month recently – more than your monthly spending of ${f(spend)}. Growth like this can swing from month to month, so it is worth looking at the longer trend too.`,
+      body: `Your investments, pensions and property grew by about ${f(growth)} a month recently – more than your expected monthly spending of ${f(spend)}. Growth like this can swing from month to month, so it is worth looking at the longer trend too.`,
     });
   }
 

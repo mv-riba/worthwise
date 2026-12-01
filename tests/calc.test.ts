@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { convert, estimateFromIndex, periodToMonth, propertyEquity, validateShares, breakdown } from '../lib/core/calc.ts';
 import { toNumber, addMonths, formatMoney } from '../lib/core/constants.ts';
 import { buildSuggestions } from '../lib/core/suggestions.ts';
-import { buildSeries } from '../lib/dashboard.ts';
+import { buildSeries, expectedSpending } from '../lib/dashboard.ts';
 
 test('currency conversion via EUR base', () => {
   const rates = { GBP: 0.88, USD: 1.1 };
@@ -97,7 +97,7 @@ test('suggestions fire on the right conditions', () => {
   const base = {
     currency: 'EUR', netWorth: 100000, easyAccessCash: 40000, lowInterestCash: 40000, fixedSavings: 0,
     cardDebts: [], bestSavingsRate: null, cryptoValue: 0, grossAssets: 100000, hasPension: true,
-    recentSpending: [2000, 2000, 2000], recentIncome: [3000, 3000, 3000], recentGrowth: [100, 100, 100],
+    expectedSpending: 2000, recentGrowth: [100, 100, 100],
   };
   const ids = (x: Parameters<typeof buildSuggestions>[0]) => buildSuggestions(x).map((s) => s.id);
   assert.ok(ids(base).includes('idle-cash'));
@@ -105,7 +105,6 @@ test('suggestions fire on the right conditions', () => {
   assert.ok(ids({ ...base, easyAccessCash: 3000, lowInterestCash: 3000 }).includes('buffer'));
   assert.ok(ids({ ...base, cardDebts: [{ name: 'Card', amount: 2000, rate: 21.9 }] }).includes('debt-vs-savings'));
   assert.ok(ids({ ...base, cryptoValue: 20000 }).includes('crypto-share'));
-  assert.ok(ids({ ...base, recentSpending: [4000, 4000, 4000] }).includes('overspend'));
   assert.ok(ids({ ...base, recentGrowth: [3000, 3000, 3000] }).includes('growth'));
   assert.ok(ids({ ...base, hasPension: false }).includes('pension'));
 });
@@ -133,4 +132,21 @@ test('Eurostat quarter labels and investments category', () => {
   assert.equal(periodToMonth('2025-Q1'), '2025-01-01');
   assert.equal(periodToMonth('2026-Q4'), '2026-10-01');
   assert.equal(CATEGORY_OF.investment, 'Investments');
+});
+
+test('expected spending: median of complete months, ignores spikes and half-filled months', () => {
+  const row = (u: string, me: boolean, month: string, spending: number | null) =>
+    ({ user_id: u, name: u, is_me: me, month, net_worth: 0, cash_change: null, other_change: null, income: null, spending });
+  const rows = [
+    row('a', true, '2026-08-01', 1000), row('b', false, '2026-08-01', 900),
+    row('a', true, '2026-09-01', 1100), row('b', false, '2026-09-01', 1000),
+    row('a', true, '2026-10-01', 6000), row('b', false, '2026-10-01', 1000), // holiday spike
+    row('a', true, '2026-11-01', 1200), row('b', false, '2026-11-01', null), // partner not entered yet
+  ];
+  const us = buildSeries(rows, 'us');
+  assert.deepEqual(us.spending, [1900, 2100, 7000, 1200]);
+  assert.deepEqual(us.spendingComplete, [true, true, true, false]);
+  assert.deepEqual(expectedSpending(us), { value: 2100, months: 3 });
+  assert.deepEqual(expectedSpending(buildSeries(rows, 'me')), { value: 1150, months: 4 });
+  assert.equal(expectedSpending(buildSeries([], 'us')), null);
 });

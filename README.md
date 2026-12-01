@@ -95,7 +95,7 @@ See [SECURITY.md](SECURITY.md) for how your data is protected, and a one-time ch
 | **accounts** | Every account or asset. Each has a type, a currency and a joint flag. Mortgages can link to a property. Debts are stored as negative numbers. |
 | **ownership_shares** | Who owns what percentage. An individual account has one row at 100%. A joint one has a row per partner (default 50/50). Properties and mortgages can also list people outside the app, e.g. "Mum 40%". |
 | **snapshots** | One balance per account per month, in the account's own currency. |
-| **checkins** | One row per person per month: income, and last month's spendings as you typed them in. |
+| **checkins** | One row per person per month: last month's spendings as you typed them in. (An old income column is kept but no longer used.) |
 | **property_values** | Each property's monthly market value, and whether it came from the price index or from you. |
 | **exchange_rates** | How much of each currency one euro bought that month, so past totals stay accurate. |
 
@@ -113,7 +113,8 @@ See [SECURITY.md](SECURITY.md) for how your data is protected, and a one-time ch
 - **Your share:** each account counts at your ownership percentage. Joint items are stored once, so the combined total never counts them twice.
 - **Equity:** your % of the property's value, minus your share of each mortgage linked to it. Property ownership and mortgage ownership are tracked separately. A new mortgage is yours alone (100%) unless you choose **Shared**. You then enter each holder's share; holders can be people in your household or outside the app. A **Use the same split as the property** button copies the property's percentages, but only if you click it.
 - **Currencies:** each balance is converted at that month's rate. Rates come from the European Central Bank via [Frankfurter](https://frankfurter.dev) (free, no key), and are stored with each month.
-- **Last month's spendings:** typed in at each check-in (for example from your bank app's monthly summary), in any currency. It's shown under the month of that check-in.
+- **Last month's spendings:** each person types in what they spent last month at their check-in (for example from their bank app's monthly summary), in any currency. It's shown under the month of that check-in. The combined view adds both partners' figures together.
+- **Expected monthly spending:** the median (middle value) of the last 6 months with spendings entered. In the combined view only months where both partners entered theirs are used, so a half-filled month doesn't pull it down. A median ignores one-off spikes, like a holiday or a big purchase, much better than an average. It's labelled as an estimate.
 - **Portfolio growth:** the change in everything else (pensions, property, crypto, fixed savings, mortgages).
 - **Property estimates:** each month, the last known value is moved in line with a house price index: *new value = last value × latest index ÷ index when that value was set*. You can always type your own figure, and the history of values is kept. Which index is used depends on the **country**, **area** and **type of home** you enter for the property (`planValuation` in `lib/core/constants.ts`):
   - United Kingdom: [HM Land Registry UK House Price Index](https://landregistry.data.gov.uk/app/ukhpi) for the area you type (e.g. "London"), using the flat or terraced index where the type matches. If the area isn't recognised, the UK-wide index is used.
@@ -123,13 +124,13 @@ See [SECURITY.md](SECURITY.md) for how your data is protected, and a one-time ch
   - The indices are published 1–3 months behind, so estimates move in steps.
 - **Crypto:** choose a coin, or type any ticker symbol, and enter the number of coins. The value updates live from the current price as you type, using [Coinbase](https://www.coinbase.com) with [CoinGecko](https://www.coingecko.com) as a backup. The number of coins and the price used are saved with that month's snapshot. You can still type your own value instead.
 - **Investment accounts:** stocks and shares accounts, funds and similar, in any country. Enter the total value each month. Changes count as portfolio growth, not spending.
-- **Suggestions:** simple rules in `lib/core/suggestions.ts`. They cover idle cash, a thin emergency buffer, card debt alongside savings, the crypto share of assets, spending compared with income, growth compared with spending, and a missing pension. Each one carries a "general information, not financial advice" note.
+- **Suggestions:** simple rules in `lib/core/suggestions.ts`. They cover idle cash, a thin emergency buffer, card debt alongside savings, the crypto share of assets, growth compared with spending, and a missing pension. Each one carries a "general information, not financial advice" note.
 
 ### Monthly check-in and history
 
 The dashboard shows a reminder banner until you've checked in for the current month. On the check-in page you can choose any past month, which is how you'll add history from your Excel sheets (each month is saved with that month's exchange rates).
 
-**Income** and **last month's spendings** are both optional. Together they power the spending-vs-income suggestions.
+**Last month's spendings** are optional, but they're what the expected monthly spending and the emergency-buffer suggestions are based on.
 
 The **History** page lists every month you've checked in. **Edit** opens that month so you can correct figures (saving replaces the old ones). **Delete** removes that month's income and the balances you entered for it; balances your partner entered for joint accounts are kept. Each account's page also lists its past balances with an Edit link.
 

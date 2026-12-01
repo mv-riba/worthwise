@@ -10,9 +10,31 @@ export type Series = {
   netWorth: (number | null)[];
   cashChange: (number | null)[];
   otherChange: (number | null)[];
-  income: (number | null)[];
   spending: (number | null)[];
+  /** true where everyone in this view entered their spendings that month */
+  spendingComplete: boolean[];
 };
+
+/** How many recent months the expected-spending figure looks at. */
+export const FORECAST_MONTHS = 6;
+
+/**
+ * Expected monthly spending: the median of the most recent months (up to
+ * FORECAST_MONTHS) where everyone in the view entered their spendings.
+ * A median ignores one-off spikes (a holiday, a new sofa) far better than an average.
+ */
+export function expectedSpending(s: Pick<Series, 'spending' | 'spendingComplete'>): { value: number; months: number } | null {
+  const vals: number[] = [];
+  for (let i = s.spending.length - 1; i >= 0 && vals.length < FORECAST_MONTHS; i--) {
+    const v = s.spending[i];
+    if (v !== null && s.spendingComplete[i]) vals.push(v);
+  }
+  if (!vals.length) return null;
+  const sorted = [...vals].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const med = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return { value: Math.round(med * 100) / 100, months: vals.length };
+}
 
 function sumOrNull(xs: (number | null)[]) {
   const v = xs.filter((x): x is number => typeof x === 'number');
@@ -23,13 +45,14 @@ export function buildSeries(rows: SummaryRow[], view: View): Series {
   const pick = rows.filter((r) => (view === 'me' ? r.is_me : view === 'partner' ? !r.is_me : true));
   const months = [...new Set(pick.map((r) => r.month))].sort();
   const by = (m: string) => pick.filter((r) => r.month === m);
+  const people = [...new Set(pick.map((r) => r.user_id))];
   return {
     months,
     netWorth: months.map((m) => sumOrNull(by(m).map((r) => r.net_worth))),
     cashChange: months.map((m) => sumOrNull(by(m).map((r) => r.cash_change))),
     otherChange: months.map((m) => sumOrNull(by(m).map((r) => r.other_change))),
-    income: months.map((m) => sumOrNull(by(m).map((r) => r.income))),
     spending: months.map((m) => sumOrNull(by(m).map((r) => r.spending))),
+    spendingComplete: months.map((m) => people.every((u) => by(m).some((r) => r.user_id === u && r.spending !== null))),
   };
 }
 
@@ -87,8 +110,7 @@ export function suggestionsFor(accounts: AccountRow[], series: Series, display: 
     cryptoValue: mine.filter((a) => a.type === 'crypto').reduce((s, a) => s + Math.max(0, val(a)), 0),
     grossAssets: values.filter((v) => v > 0).reduce((s, v) => s + v, 0),
     hasPension: mine.some((a) => a.type === 'pension'),
-    recentSpending: recent(series.spending),
-    recentIncome: recent(series.income),
+    expectedSpending: expectedSpending(series)?.value ?? null,
     recentGrowth: recent(series.otherChange),
   });
 }
