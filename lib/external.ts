@@ -56,8 +56,16 @@ async function saveRate(db: Db, month: string, currency: string, perEur: number,
   }
 }
 
-/** Makes sure rates for `month` are stored for each currency. Returns the rates map (per EUR). */
-export async function ensureRatesForMonth(db: Db, month: string, currencies: string[]) {
+/**
+ * Makes sure rates for `month` are stored for each currency. Returns the rates map (per EUR).
+ *
+ * A stored rate is never changed here unless `lock` is set, so a month's figures
+ * don't move around after you've checked in. Missing rates are fetched once
+ * (the latest rate for the current month, the month-end rate for past months).
+ * `lock: true` is only used when saving the first check-in of the current month:
+ * it fetches today's rate and fixes it for that month.
+ */
+export async function ensureRatesForMonth(db: Db, month: string, currencies: string[], opts: { lock?: boolean } = {}) {
   const wanted = [...new Set(currencies.filter((c) => c && c !== 'EUR'))];
   const have = await db.query<{ currency: string; per_eur: number }>(
     'select currency, per_eur from exchange_rates where month = $1 and currency = any($2)',
@@ -65,17 +73,19 @@ export async function ensureRatesForMonth(db: Db, month: string, currencies: str
   );
   const rates: Record<string, number> = { EUR: 1 };
   for (const r of have.rows) rates[r.currency] = r.per_eur;
-  const missing = wanted.filter((c) => !(c in rates));
   const isCurrent = month === monthStart();
-  if (missing.length || isCurrent) {
+  const lock = !!opts.lock && isCurrent;
+  const toFetch = lock ? wanted : wanted.filter((c) => !(c in rates));
+  if (toFetch.length) {
     const date = isCurrent ? 'latest' : lastDayOfMonth(month);
-    const data = await getJson(`${FRANKFURTER}/${date}?symbols=${(isCurrent ? wanted : missing).join(',')}`, {
-      revalidate: isCurrent ? 3600 * 6 : 86400 * 30,
+    const data = await getJson(`${FRANKFURTER}/${date}?symbols=${toFetch.join(',')}`, {
+      // when locking, ask for a fresh rate rather than a cached one
+      revalidate: lock ? 0 : isCurrent ? 3600 * 6 : 86400 * 30,
     });
     if (data?.rates) {
       for (const [cur, val] of Object.entries<number>(data.rates)) {
         rates[cur] = val;
-        await saveRate(db, month, cur, val, true);
+        await saveRate(db, month, cur, val, lock);
       }
     }
   }
