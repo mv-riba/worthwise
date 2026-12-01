@@ -36,7 +36,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <div className="card">
           <table className="table">
             <thead>
-              <tr><th>Month</th><th className="right">Net worth</th><th className="right">Income</th><th className="right">Est. spending</th><th className="right">Balances you entered</th><th></th></tr>
+              <tr><th>Month</th><th className="right">Net worth</th><th className="right">Income</th><th className="right">Last month’s spendings</th><th className="right">Balances you entered</th><th></th></tr>
             </thead>
             <tbody>
               {months.map((m) => {
