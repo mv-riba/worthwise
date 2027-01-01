@@ -105,8 +105,20 @@ See [SECURITY.md](SECURITY.md) for how your data is protected, and a one-time ch
 - **Row-level security** is switched on for every table. Each web request runs as a restricted database role, `worthwise_app`, with the signed-in user's id attached. The database itself then decides what that person may see:
   - your own accounts;
   - joint accounts in your household;
-  - your partner's **total** only. This comes from one function, `household_monthly_summary`, which adds things up and returns a single number per person per month. It never shows their individual accounts.
+  - accounts of people you manage (see below);
+  - your partner's **total** only, and the total of anyone they manage. This comes from one function, `household_monthly_summary`, which adds things up and returns a single number per person per month. It never shows their individual accounts.
 - Nobody can move themselves into a household by editing their profile. Joining only works through the invite code.
+
+### People you manage (e.g. a child)
+
+On the **Household** page you can add someone who has no login of their own. You add their accounts (choose them under **Who owns this?**) and update them in your own monthly check-in.
+
+- Their money never counts in your own net worth. They get their own tab on the dashboard.
+- You choose whether they count in the **Combined** total. The setting applies to the whole household.
+- Only you can see and edit their accounts. Your partner sees their name and total.
+- They don't use up the household's two places, and up to 10 people can be added.
+- A person can only be removed once they have no accounts, so their money can't fall back to you by accident.
+- In the database they are a row in `profiles` with `managed_by` set. Handing the accounts over to a login of their own isn't built yet.
 
 ### The maths
 

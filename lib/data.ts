@@ -21,12 +21,17 @@ export type AccountRow = {
   notes: string | null;
   archived: boolean;
   my_share: number;
+  /** The person you manage who owns this account (e.g. your child), if any. */
+  managed_id: string | null;
   latest_balance: number | null;
   latest_month: string | null;
 };
 
 export type ShareRow = { id: string; account_id: string; user_id: string | null; external_name: string | null; share_pct: number; name: string | null };
 export type Member = { user_id: string; name: string; email: string | null; display_currency: string };
+
+/** Someone without a login (e.g. a child) whose accounts are kept up to date by managed_by. */
+export type ManagedPerson = { user_id: string; name: string; managed_by: string; in_total: boolean };
 
 export type SummaryRow = {
   user_id: string;
@@ -38,13 +43,23 @@ export type SummaryRow = {
   other_change: number | null;
   income: number | null;
   spending: number | null;
+  managed_by: string | null;
+  in_total: boolean;
 };
 
 export async function getMembers(db: Db): Promise<Member[]> {
   const r = await db.query<Member>(
     `select user_id, name, email, display_currency from profiles
-      where user_id = app_uid() or (household_id is not null and household_id = my_household())
+      where managed_by is null and (user_id = app_uid() or (household_id is not null and household_id = my_household()))
       order by (user_id = app_uid()) desc, name`,
+  );
+  return r.rows;
+}
+
+/** People managed by you or by your partner. Only the manager can see and edit their accounts. */
+export async function getManagedPeople(db: Db): Promise<ManagedPerson[]> {
+  const r = await db.query<ManagedPerson>(
+    'select user_id, name, managed_by, in_total from profiles where managed_by is not null order by created_at, name',
   );
   return r.rows;
 }
@@ -56,6 +71,8 @@ export async function getAccounts(db: Db, userId: string, opts: { includeArchive
           (select s.share_pct from ownership_shares s where s.account_id = a.id and s.user_id = $1),
           case when a.created_by = $1 and not exists (select 1 from ownership_shares s where s.account_id = a.id) then 100 else 0 end
         ) as my_share,
+        (select s.user_id from ownership_shares s join profiles p on p.user_id = s.user_id
+          where s.account_id = a.id and p.managed_by = $1 limit 1) as managed_id,
         ls.balance as latest_balance, ls.month as latest_month
        from accounts a
        left join lateral (

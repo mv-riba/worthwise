@@ -3,7 +3,8 @@ import { convert, propertyEquity, breakdown, type Holding, type Rates } from './
 import { buildSuggestions, type Suggestion } from './core/suggestions.ts';
 import type { AccountRow, SummaryRow } from './data.ts';
 
-export type View = 'me' | 'partner' | 'us';
+/** 'me', 'partner', 'us' (combined), or the user_id of a managed person. */
+export type View = string;
 
 export type Series = {
   months: string[];
@@ -42,10 +43,15 @@ function sumOrNull(xs: (number | null)[]) {
 }
 
 export function buildSeries(rows: SummaryRow[], view: View): Series {
-  const pick = rows.filter((r) => (view === 'me' ? r.is_me : view === 'partner' ? !r.is_me : true));
+  const pick = rows.filter((r) =>
+    view === 'me' ? r.is_me
+    : view === 'partner' ? !r.is_me && !r.managed_by
+    : view === 'us' ? !r.managed_by || r.in_total
+    : r.user_id === view);
   const months = [...new Set(pick.map((r) => r.month))].sort();
   const by = (m: string) => pick.filter((r) => r.month === m);
-  const people = [...new Set(pick.map((r) => r.user_id))];
+  // managed people (e.g. a child) have no check-in of their own, so no spendings are expected from them
+  const people = [...new Set(pick.filter((r) => !r.managed_by).map((r) => r.user_id))];
   return {
     months,
     netWorth: months.map((m) => sumOrNull(by(m).map((r) => r.net_worth))),
@@ -54,6 +60,13 @@ export function buildSeries(rows: SummaryRow[], view: View): Series {
     spending: months.map((m) => sumOrNull(by(m).map((r) => r.spending))),
     spendingComplete: months.map((m) => people.every((u) => by(m).some((r) => r.user_id === u && r.spending !== null))),
   };
+}
+
+/** The accounts behind one person's view: yours, or those of someone you manage (at 100%). */
+export function accountsOf(accounts: AccountRow[], managedId: string | null): AccountRow[] {
+  return managedId === null
+    ? accounts.filter((a) => !a.managed_id)
+    : accounts.filter((a) => a.managed_id === managedId).map((a) => ({ ...a, my_share: 100 }));
 }
 
 export function toHolding(a: AccountRow): Holding {

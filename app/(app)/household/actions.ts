@@ -9,6 +9,7 @@ import { withUser } from '@/lib/db';
 // (Never put raw database errors or free text in the URL.)
 const KNOWN: Record<string, string> = {
   'You are already in a household': 'already_in_household',
+  'too many people': 'too_many_people',
 };
 function errorCode(e: unknown) {
   const msg = e instanceof Error ? e.message : '';
@@ -65,5 +66,46 @@ export async function renameHousehold(fd: FormData) {
     db.query('update households set name = $1 where id = my_household()', [String(fd.get('name') ?? '').trim().slice(0, 120) || 'Our household']),
   );
   revalidatePath('/household');
+  redirect('/household');
+}
+
+// ----- people you manage (no login of their own, e.g. a child) -----
+
+export async function addManagedPerson(fd: FormData) {
+  const { userId } = await requireUser();
+  const name = String(fd.get('name') ?? '').trim().slice(0, 120);
+  if (!name) redirect('/household?error=name_missing');
+  try {
+    await withUser(userId, (db) => db.query('select add_managed_person($1)', [name]));
+  } catch (e) {
+    redirect(`/household?error=${errorCode(e)}`);
+  }
+  revalidatePath('/', 'layout');
+  redirect('/household');
+}
+
+export async function renameManagedPerson(fd: FormData) {
+  const { userId } = await requireUser();
+  await withUser(userId, (db) =>
+    db.query('select rename_managed_person($1, $2)', [String(fd.get('id') ?? ''), String(fd.get('name') ?? '').trim().slice(0, 120)]));
+  revalidatePath('/', 'layout');
+  redirect('/household');
+}
+
+/** Counts a managed person in the combined total, or leaves them out. Stays on the page it was clicked on. */
+export async function setInTotal(fd: FormData) {
+  const { userId } = await requireUser();
+  await withUser(userId, (db) =>
+    db.query('select set_managed_in_total($1, $2)', [String(fd.get('id') ?? ''), fd.get('in_total') === '1']));
+  revalidatePath('/', 'layout');
+}
+
+export async function removeManagedPerson(fd: FormData): Promise<{ error: string } | void> {
+  const { userId } = await requireUser();
+  const r = await withUser(userId, (db) =>
+    db.query<{ s: string }>('select remove_managed_person($1) as s', [String(fd.get('id') ?? '')]));
+  if (r.rows[0]?.s === 'has_accounts') return { error: 'They still have accounts, open or closed. Delete those or move them to someone else first.' };
+  if (r.rows[0]?.s !== 'removed') return { error: 'That person was not found.' };
+  revalidatePath('/', 'layout');
   redirect('/household');
 }

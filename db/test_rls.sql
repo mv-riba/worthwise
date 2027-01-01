@@ -155,3 +155,52 @@ begin; set local role worthwise_app; select pg_temp.as_user('eve'); select join_
 begin; set local role worthwise_app; select pg_temp.as_user('eve'); select join_household('WRONG5') as result; commit;
 begin; set local role worthwise_app; select pg_temp.as_user('eve'); select join_household('WRONG6') as result; commit;
 begin; set local role worthwise_app; select pg_temp.as_user('eve'); select join_household('WRONG7') as result; commit;
+
+-- --- People you manage (a child without a login) ---
+\set ON_ERROR_STOP 1
+\echo '== Managed people: Maria adds Kid with one account (300 EUR in Nov)'
+begin; set local role worthwise_app; select pg_temp.as_user('maria');
+select add_managed_person('Kid') as kid \gset
+insert into accounts (id, created_by, type, name, currency) values ('00000000-0000-0000-0000-000000000009','maria','savings','Kid savings','EUR');
+insert into ownership_shares (account_id, user_id, share_pct) values ('00000000-0000-0000-0000-000000000009', :'kid', 100);
+insert into snapshots (account_id, month, balance, recorded_by) values ('00000000-0000-0000-0000-000000000009','2026-11-01',300,'maria');
+\echo '-- Maria: Kid has his own 300 row, and her own net worth is unchanged from the summary above'
+select name, is_me, net_worth, managed_by, in_total from household_monthly_summary('EUR') where month = '2026-11-01';
+commit;
+\echo '== Mikko sees the name and total, but no account or balance (expect 0, 0):'
+begin; set local role worthwise_app; select pg_temp.as_user('mikko');
+select name, net_worth, in_total from household_monthly_summary('EUR') where month = '2026-11-01' and managed_by is not null;
+select count(*) as accounts from accounts where name = 'Kid savings';
+select count(*) as snapshots from snapshots where account_id = '00000000-0000-0000-0000-000000000009';
+\echo '-- Mikko cannot change Kid (expect not_found, and in_total still t, name still Kid):'
+select remove_managed_person(:'kid');
+select set_managed_in_total(:'kid', false); select rename_managed_person(:'kid', 'Hacked');
+select name, in_total from profiles where user_id = :'kid';
+commit;
+\echo '== Eve sees nothing of Kid (expect 0, 0):'
+begin; set local role worthwise_app; select pg_temp.as_user('eve');
+select count(*) as profiles from profiles where managed_by is not null;
+select count(*) as rows from household_monthly_summary('EUR') where managed_by is not null;
+commit;
+\set ON_ERROR_STOP 0
+\echo '== Mikko gives Kid an account (expect RLS violation):'
+begin; set local role worthwise_app; select pg_temp.as_user('mikko');
+insert into ownership_shares (account_id, user_id, share_pct) values ('00000000-0000-0000-0000-000000000005', :'kid', 10);
+rollback;
+\echo '== A new user claims to be managed by Maria (expect RLS violation):'
+begin; set local role worthwise_app; select pg_temp.as_user('mallory');
+insert into profiles (user_id, name, managed_by) values ('mallory', 'Mallory', 'maria');
+rollback;
+\echo '== Eve makes herself managed by Maria (expect permission denied):'
+begin; set local role worthwise_app; select pg_temp.as_user('eve');
+update profiles set managed_by = 'maria' where user_id = 'eve';
+rollback;
+\set ON_ERROR_STOP 1
+\echo '== Maria: leave out (expect f), remove while he has accounts (expect has_accounts), then after deleting them (expect removed):'
+begin; set local role worthwise_app; select pg_temp.as_user('maria');
+select set_managed_in_total(:'kid', false);
+select in_total from profiles where user_id = :'kid';
+select remove_managed_person(:'kid');
+delete from accounts where id = '00000000-0000-0000-0000-000000000009';
+select remove_managed_person(:'kid');
+rollback;

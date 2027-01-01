@@ -150,3 +150,18 @@ test('expected spending: median of complete months, ignores spikes and half-fill
   assert.deepEqual(expectedSpending(buildSeries(rows, 'me')), { value: 1150, months: 4 });
   assert.equal(expectedSpending(buildSeries([], 'us')), null);
 });
+
+test('managed people: own view, and in the combined total only when included', () => {
+  const row = (user_id: string, net_worth: number, extra = {}) => ({
+    user_id, name: user_id, is_me: user_id === 'me', month: '2026-12-01', net_worth, cash_change: 0, other_change: 0,
+    income: null, spending: 100 as number | null, managed_by: null as string | null, in_total: true, ...extra,
+  });
+  const rows = (in_total: boolean) => [row('me', 1000), row('p', 500), row('kid', 30, { managed_by: 'me', spending: null, in_total })];
+  assert.deepEqual(buildSeries(rows(true), 'us').netWorth, [1530]);
+  assert.deepEqual(buildSeries(rows(false), 'us').netWorth, [1500]);
+  assert.deepEqual(buildSeries(rows(true), 'me').netWorth, [1000]);
+  assert.deepEqual(buildSeries(rows(true), 'partner').netWorth, [500]);
+  assert.deepEqual(buildSeries(rows(false), 'kid').netWorth, [30]);
+  // a child has no spendings to enter, so they never make the month incomplete
+  assert.deepEqual(buildSeries(rows(true), 'us').spendingComplete, [true]);
+});

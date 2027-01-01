@@ -34,6 +34,10 @@ export function AccountForm(props: {
   shares?: FormShare[];
   me: { id: string; name: string };
   partners: { id: string; name: string }[];
+  /** People without a login whose accounts you look after, e.g. a child. */
+  managed: { id: string; name: string }[];
+  /** Preselects one of them for a new account. */
+  presetOwner?: string;
   properties: { id: string; name: string }[];
   /** Ownership of each property, so a mortgage can optionally copy it. */
   propertyShares?: Record<string, FormShare[]>;
@@ -45,7 +49,11 @@ export function AccountForm(props: {
   const [type, setType] = useState<AccountType>(a?.type ?? props.presetType ?? 'bank');
   const existingMemberShares = (props.shares ?? []).filter((s) => s.user_id);
   const sharedMortgage = a?.type === 'mortgage' && ((props.shares ?? []).length > 1 || (props.shares ?? []).some((s) => s.user_id !== props.me.id));
-  const [mode, setMode] = useState<'me' | 'joint'>(existingMemberShares.length > 1 || sharedMortgage ? 'joint' : 'me');
+  const [mode, setMode] = useState<string>(
+    props.managed.find((m) => existingMemberShares.some((s) => s.user_id === m.id))?.id
+    ?? props.managed.find((m) => m.id === props.presetOwner)?.id
+    ?? (existingMemberShares.length > 1 || sharedMortgage ? 'joint' : 'me'));
+  const managedOwner = props.managed.find((m) => m.id === mode);
   const [currency, setCurrency] = useState(a?.currency ?? props.defaultCurrency);
   // property value estimate: chosen automatically from what is entered
   const [autoValue, setAutoValue] = useState(a ? a.valuation_source !== 'manual' : true);
@@ -63,6 +71,14 @@ export function AccountForm(props: {
   const everyone = [props.me, ...props.partners];
   const jointDefault = Math.round((100 / everyone.length) * 100) / 100;
   const canJoint = props.partners.length > 0 && type !== 'pension';
+  const managedRadios = props.managed.map((m) => (
+    <label className="check" key={m.id}><input type="radio" name="owner_mode" value={m.id} checked={mode === m.id} onChange={() => setMode(m.id)} /> {m.name}</label>
+  ));
+  const managedNote = managedOwner && (
+    <p className="small muted" style={{ marginTop: 0 }}>
+      This belongs to {managedOwner.name} and is kept apart from your own net worth. You keep it up to date at your check-in.
+    </p>
+  );
 
   // Mortgage holders – never filled in automatically; "copy the property's split" is opt-in.
   const [linkedId, setLinkedId] = useState(a?.linked_property_id ?? '');
@@ -214,8 +230,9 @@ export function AccountForm(props: {
           <div className="row" style={{ marginBottom: 12 }}>
             <label className="check"><input type="radio" name="owner_mode" value="me" checked={mode === 'me'} onChange={() => setMode('me')} /> Just me (100%)</label>
             <label className="check"><input type="radio" name="owner_mode" value="joint" checked={mode === 'joint'} onChange={() => setMode('joint')} /> Shared</label>
+            {managedRadios}
           </div>
-          {mode === 'joint' ? (
+          {managedOwner ? managedNote : mode === 'joint' ? (
             <div key={seedKey}>
               <p className="hint" style={{ marginTop: 0 }}>
                 Enter each holder’s share of the mortgage. It doesn’t have to match who owns the property – e.g. you can own 50% of the home but hold the whole mortgage.
@@ -250,13 +267,14 @@ export function AccountForm(props: {
       ) : (
         <fieldset>
         <legend>Who owns this?</legend>
-        {canJoint && (
+        {(canJoint || props.managed.length > 0) && (
           <div className="row" style={{ marginBottom: 12 }}>
-            <label className="check"><input type="radio" name="owner_mode" value="me" checked={mode === 'me'} onChange={() => setMode('me')} /> Just me</label>
-            <label className="check"><input type="radio" name="owner_mode" value="joint" checked={mode === 'joint'} onChange={() => setMode('joint')} /> Joint with {props.partners.map((p) => p.name).join(' & ')}</label>
+            <label className="check"><input type="radio" name="owner_mode" value="me" checked={mode === 'me' || (mode === 'joint' && !canJoint)} onChange={() => setMode('me')} /> Just me</label>
+            {canJoint && <label className="check"><input type="radio" name="owner_mode" value="joint" checked={mode === 'joint'} onChange={() => setMode('joint')} /> Joint with {props.partners.map((p) => p.name).join(' & ')}</label>}
+            {managedRadios}
           </div>
         )}
-        {mode === 'joint' && canJoint ? (
+        {managedOwner ? managedNote : mode === 'joint' && canJoint ? (
           <div className="grid grid-2" style={{ gap: 14 }}>
             {everyone.map((m) => (
               <div className="field" key={m.id}>
@@ -274,7 +292,7 @@ export function AccountForm(props: {
           <p className="small muted">This account is yours. {canJoint ? '' : props.partners.length ? '' : 'Join a household to add joint accounts.'}</p>
         )}
 
-        {type === 'property' && (
+        {type === 'property' && !managedOwner && (
           <>
             <p className="small" style={{ marginBottom: 8 }}><strong>Co-owners outside the app</strong> <span className="hint">e.g. a family member holding 40% outright</span></p>
             {[0, 1, 2].map((i) => (

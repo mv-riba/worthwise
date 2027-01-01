@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/session';
 import { withUser } from '@/lib/db';
-import { getAccounts, getMembers, getPropertyValues, getShares } from '@/lib/data';
+import { getAccounts, getManagedPeople, getMembers, getPropertyValues, getShares } from '@/lib/data';
 import { formatMoney, monthLabel } from '@/lib/core/constants';
 import { LineChart } from '@/components/Charts';
 import { AccountForm } from '../AccountForm';
@@ -19,14 +19,15 @@ export default async function EditAccountPage({ params }: {
     const accounts = await getAccounts(db, userId, { includeArchived: true });
     const account = accounts.find((a) => a.id === id);
     if (!account) return null;
-    const [shares, propShares, members, values, history] = await Promise.all([
+    const [shares, propShares, members, managed, values, history] = await Promise.all([
       getShares(db, [id]),
       account.type === 'mortgage' ? getShares(db, accounts.filter((x) => x.type === 'property').map((x) => x.id)) : Promise.resolve([]),
       getMembers(db),
+      getManagedPeople(db),
       account.type === 'property' ? getPropertyValues(db, [id]) : Promise.resolve([]),
       db.query<{ month: string; balance: number }>('select month, balance from snapshots where account_id = $1 order by month', [id]),
     ]);
-    return { account, accounts, shares, propShares, members, values, history: history.rows };
+    return { account, accounts, shares, propShares, members, managed, values, history: history.rows };
   });
   if (!data) notFound();
   const { account: a } = data;
@@ -41,6 +42,7 @@ export default async function EditAccountPage({ params }: {
           shares={data.shares}
           me={{ id: userId, name: profile.name || 'Me' }}
           partners={data.members.filter((m) => m.user_id !== userId).map((m) => ({ id: m.user_id, name: m.name || m.email || 'Partner' }))}
+          managed={data.managed.filter((m) => m.managed_by === userId).map((m) => ({ id: m.user_id, name: m.name }))}
           properties={data.accounts.filter((x) => x.type === 'property' && x.id !== a.id).map((x) => ({ id: x.id, name: x.name }))}
           propertyShares={groupShares(data.propShares)}
           defaultCurrency={profile.display_currency}

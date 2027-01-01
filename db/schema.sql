@@ -58,6 +58,8 @@ create table if not exists profiles (
   name              text not null default '',
   display_currency  char(3) not null default 'EUR',
   household_id      uuid references households(id) on delete set null,
+  managed_by        text references profiles(user_id) on delete cascade,  -- set for people without a login, e.g. a child
+  in_total          boolean not null default true,                        -- managed people: count in the combined total?
   created_at        timestamptz not null default now()
 );
 
@@ -175,6 +177,12 @@ alter table checkins alter column income drop default;
 alter table checkins add column if not exists spending numeric(14,2);
 alter table checkins add column if not exists spending_currency char(3);
 
+-- People you manage (e.g. a child): a profile without a login. Their household
+-- is always their manager's, so household_id stays empty on their own row.
+alter table profiles add column if not exists managed_by text references profiles(user_id) on delete cascade;
+alter table profiles add column if not exists in_total boolean not null default true;
+create index if not exists profiles_managed_by_idx on profiles(managed_by);
+
 -- Security hardening (v3)
 alter table households alter column invite_code set default new_invite_code();
 -- replace old 8-character codes with strong 12-character ones
@@ -221,6 +229,12 @@ language sql stable security definer set search_path = public as $$
   select p_user = app_uid() or exists (
     select 1 from profiles
     where user_id = p_user and household_id is not null and household_id = my_household())
+$$;
+
+-- True if p_user is a person without a login (e.g. a child) that you manage.
+create or replace function is_managed_by_me(p_user text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where user_id = p_user and managed_by = app_uid())
 $$;
 
 -- You can see (and edit) an account if you created it, own a share of it,
@@ -297,6 +311,43 @@ begin
   update profiles set household_id = null where user_id = app_uid();
 end $$;
 
+-- People you manage. They have no login: you add their accounts and keep them
+-- up to date. These functions only ever touch people managed by the signed-in user.
+create or replace function add_managed_person(p_name text) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare new_id text := 'managed_' || gen_random_uuid()::text;
+begin
+  if app_uid() is null then raise exception 'not signed in'; end if;
+  if nullif(trim(p_name), '') is null then raise exception 'name missing'; end if;
+  if (select count(*) from profiles where managed_by = app_uid()) >= 10 then raise exception 'too many people'; end if;
+  insert into profiles (user_id, name, display_currency, managed_by)
+    select new_id, left(trim(p_name), 120), display_currency, user_id from profiles where user_id = app_uid();
+  if not found then raise exception 'no profile'; end if;
+  return new_id;
+end $$;
+
+create or replace function rename_managed_person(p_id text, p_name text) returns void
+language sql volatile security definer set search_path = public as $$
+  update profiles set name = left(trim(p_name), 120)
+   where user_id = p_id and managed_by = app_uid() and nullif(trim(p_name), '') is not null
+$$;
+
+create or replace function set_managed_in_total(p_id text, p_in_total boolean) returns void
+language sql volatile security definer set search_path = public as $$
+  update profiles set in_total = p_in_total where user_id = p_id and managed_by = app_uid()
+$$;
+
+-- Returns 'removed', 'has_accounts' or 'not_found'. Refuses while the person still
+-- has accounts, because those would otherwise fall back to their manager.
+create or replace function remove_managed_person(p_id text) returns text
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not is_managed_by_me(p_id) then return 'not_found'; end if;
+  if exists (select 1 from ownership_shares where user_id = p_id) then return 'has_accounts'; end if;
+  delete from profiles where user_id = p_id and managed_by = app_uid();
+  return 'removed';
+end $$;
+
 -- Records an attempt and says whether it is allowed: at most p_max attempts
 -- per bucket within p_window. Old entries are cleaned up as it goes.
 create or replace function rate_limit_hit(p_bucket text, p_max int, p_window interval) returns boolean
@@ -353,6 +404,8 @@ end $$;
 --    one number per person per month.
 --    Joint accounts are split by ownership share, so the combined total
 --    never counts them twice.
+--    People managed by you or your partner (e.g. a child) get their own
+--    rows, marked with managed_by and whether they count in the total.
 -- ---------------------------------------------------------------------
 drop function if exists household_monthly_summary(char);
 create or replace function household_monthly_summary(p_display char(3))
@@ -365,13 +418,21 @@ returns table (
   cash_change    numeric,
   other_change   numeric,
   income         numeric,
-  spending       numeric
+  spending       numeric,
+  managed_by     text,
+  in_total       boolean
 )
 language sql stable security definer set search_path = public as $$
-  with members as (
+  with app_users as (
     select p.user_id, p.name from profiles p
     where app_uid() is not null
       and (p.user_id = app_uid() or (p.household_id is not null and p.household_id = my_household()))
+  ),
+  members as (
+    select u.user_id, u.name, null::text as managed_by, true as in_total from app_users u
+    union all
+    select p.user_id, p.name, p.managed_by, p.in_total
+    from profiles p join app_users u on u.user_id = p.managed_by
   ),
   shares as (
     select o.user_id, o.account_id, o.share_pct / 100.0 as frac
@@ -426,7 +487,8 @@ language sql stable security definer set search_path = public as $$
     case when t.has_prev then round(t.cash_change, 2) end,
     case when t.has_prev then round(t.other_change, 2) end,
     round(fx(c.income, c.income_currency, p_display, t.month), 2),
-    round(fx(c.spending, coalesce(c.spending_currency, c.income_currency), p_display, t.month), 2)
+    round(fx(c.spending, coalesce(c.spending_currency, c.income_currency), p_display, t.month), 2),
+    m.managed_by, m.in_total
   from totals t
   join members m on m.user_id = t.user_id
   left join checkins c on c.user_id = t.user_id and c.month = t.month
@@ -464,13 +526,15 @@ drop policy if exists households_update on households;
 create policy households_update on households for update to worthwise_app
   using (id = my_household()) with check (id = my_household());
 
--- Profiles: your own row, plus the names of people in your household.
+-- Profiles: your own row, plus the names of people in your household
+-- and of the people they manage (names only; not their accounts).
 drop policy if exists profiles_select on profiles;
 create policy profiles_select on profiles for select to worthwise_app
-  using (user_id = app_uid() or (household_id is not null and household_id = my_household()));
+  using (user_id = app_uid() or (household_id is not null and household_id = my_household())
+         or (managed_by is not null and is_household_member(managed_by)));
 drop policy if exists profiles_insert on profiles;
 create policy profiles_insert on profiles for insert to worthwise_app
-  with check (user_id = app_uid() and household_id is null);
+  with check (user_id = app_uid() and household_id is null and managed_by is null);
 drop policy if exists profiles_update on profiles;
 create policy profiles_update on profiles for update to worthwise_app
   using (user_id = app_uid()) with check (user_id = app_uid());
@@ -494,14 +558,14 @@ create policy accounts_delete on accounts for delete to worthwise_app
   using (can_see_account(id));
 
 -- Ownership shares: visible/editable on accounts you can see; app users
--- named as owners must be you or someone in your household.
+-- named as owners must be you, someone in your household or someone you manage.
 drop policy if exists shares_select on ownership_shares;
 create policy shares_select on ownership_shares for select to worthwise_app
   using (can_see_account(account_id));
 drop policy if exists shares_write on ownership_shares;
 create policy shares_write on ownership_shares for all to worthwise_app
   using (can_see_account(account_id))
-  with check (can_see_account(account_id) and (user_id is null or is_household_member(user_id)));
+  with check (can_see_account(account_id) and (user_id is null or is_household_member(user_id) or is_managed_by_me(user_id)));
 
 -- Check-ins: your own only.
 drop policy if exists checkins_all on checkins;
@@ -531,7 +595,7 @@ grant update (name) on households to worthwise_app;
 
 grant select, insert on profiles to worthwise_app;
 revoke update on profiles from worthwise_app;
-grant update (name, email, display_currency) on profiles to worthwise_app;  -- not household_id
+grant update (name, email, display_currency) on profiles to worthwise_app;  -- not household_id or managed_by
 
 grant select, insert, update, delete on accounts, ownership_shares, checkins, snapshots, property_values to worthwise_app;
 revoke insert, update, delete on exchange_rates from worthwise_app;
@@ -541,12 +605,14 @@ revoke all on rate_limit_events from worthwise_app;
 revoke execute on function my_household(), is_household_member(text), can_see_account(uuid),
   create_household(text), join_household(text), leave_household(), household_monthly_summary(char),
   household_currencies(), rate_limit_hit(text, int, interval), save_exchange_rate(date, text, numeric, boolean),
-  regenerate_invite_code(), new_invite_code() from public;
+  regenerate_invite_code(), new_invite_code(), is_managed_by_me(text), add_managed_person(text),
+  rename_managed_person(text, text), set_managed_in_total(text, boolean), remove_managed_person(text) from public;
 grant execute on function app_uid(), my_household(), is_household_member(text), can_see_account(uuid),
   rate_per_eur(char, date), fx(numeric, char, char, date),
   create_household(text), join_household(text), leave_household(), household_monthly_summary(char),
   household_currencies(), rate_limit_hit(text, int, interval), save_exchange_rate(date, text, numeric, boolean),
-  regenerate_invite_code()
+  regenerate_invite_code(), is_managed_by_me(text), add_managed_person(text),
+  rename_managed_person(text, text), set_managed_in_total(text, boolean), remove_managed_person(text)
   to worthwise_app;
 
 -- Done! Run db/check.sql to confirm everything is in place.

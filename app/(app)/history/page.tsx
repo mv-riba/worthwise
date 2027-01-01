@@ -62,7 +62,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
             </tbody>
           </table>
           <p className="tiny muted" style={{ marginTop: 10, marginBottom: 0 }}>
-            Deleting a month removes your spendings and the balances you entered for that month. Balances your partner entered for joint accounts are kept.
+            Deleting a month removes your spendings and the balances you entered for that month. That includes balances of people you manage. Balances your partner entered for joint accounts are kept.
           </p>
         </div>
       )}
