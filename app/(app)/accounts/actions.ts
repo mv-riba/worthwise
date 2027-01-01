@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/session';
 import { withUser, type Db } from '@/lib/db';
-import { getMembers } from '@/lib/data';
+import { getManagedPeople, getMembers } from '@/lib/data';
 import { cryptoQuote, ensureRatesForMonth } from '@/lib/external';
 import { ACCOUNT_TYPES, CURRENCIES, PROPERTY_KINDS, coinSymbol, isDebt, monthStart, toNumber, type AccountType } from '@/lib/core/constants';
 import { validateShares } from '@/lib/core/calc';
@@ -13,7 +13,12 @@ export type FormState = { error: string } | null;
 
 type ShareInput = { user_id: string | null; external_name: string | null; pct: number };
 
-function readShares(fd: FormData, type: AccountType, userId: string, memberIds: string[]): ShareInput[] | string {
+function readShares(fd: FormData, type: AccountType, userId: string, memberIds: string[], managedIds: string[]): ShareInput[] | string {
+  // Someone you manage (e.g. your child) owns the whole account.
+  const mode = String(fd.get('owner_mode') ?? '');
+  if (mode.startsWith('managed_')) {
+    return managedIds.includes(mode) ? [{ user_id: mode, external_name: null, pct: 100 }] : 'Please choose who owns this account.';
+  }
   const shares: ShareInput[] = [];
   const readExternals = (who: string) => {
     for (let i = 0; i < 3; i++) {
@@ -116,9 +121,15 @@ export async function saveAccount(_prev: FormState, fd: FormData): Promise<FormS
   try {
     await withUser(userId, async (db) => {
       const members = (await getMembers(db)).map((m) => m.user_id);
-      const shares = readShares(fd, type, userId, members);
+      const managed = (await getManagedPeople(db)).filter((p) => p.managed_by === userId).map((p) => p.user_id);
+      const shares = readShares(fd, type, userId, members, managed);
       if (typeof shares === 'string') throw new UserError(shares);
-      const appHolders = shares.filter((s) => s.user_id);
+      // An account owned by someone you manage is not joint: only you can see it, your partner sees the total.
+      const appHolders = shares.filter((s) => s.user_id && !managed.includes(s.user_id));
+      if (id && !appHolders.length) {
+        const own = await db.query('select 1 from accounts where id = $1 and created_by = $2', [id, userId]);
+        if (!own.rows.length) throw new UserError('Your partner added this account, so it can’t be moved to someone you manage.');
+      }
       // Shared within the household if more than one app user holds it, or if it is held by a partner rather than you.
       const isJoint = appHolders.length > 1 || appHolders.some((s) => s.user_id !== userId);
       const householdId = isJoint ? profile.household_id : null;

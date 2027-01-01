@@ -1,13 +1,20 @@
+import Link from 'next/link';
 import { requireUser } from '@/lib/session';
 import { withUser } from '@/lib/db';
-import { getMembers } from '@/lib/data';
-import { createHousehold, joinHousehold, leaveHousehold, regenerateInviteCode, renameHousehold } from './actions';
+import { getManagedPeople, getMembers } from '@/lib/data';
+import { ConfirmButton } from '@/components/ConfirmButton';
+import {
+  addManagedPerson, createHousehold, joinHousehold, leaveHousehold, regenerateInviteCode, removeManagedPerson, renameHousehold,
+  renameManagedPerson, setInTotal,
+} from './actions';
 
 const ERRORS: Record<string, string> = {
   not_found: 'That invite code wasn’t found. Codes work only once – ask your partner for the current one.',
   full: 'That household already has two people in it.',
   already_in_household: 'You’re already in a household. Leave it first to join another.',
   too_many_attempts: 'Too many attempts. For your security, please wait an hour and try again.',
+  name_missing: 'Please enter a name.',
+  too_many_people: 'You can manage up to 10 people.',
   failed: 'Something went wrong. Please try again.',
 };
 
@@ -16,8 +23,10 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
   const { userId } = await requireUser();
   const d = await withUser(userId, async (db) => {
     const h = await db.query<{ id: string; name: string; invite_code: string }>('select id, name, invite_code from households where id = my_household()');
-    return { household: h.rows[0] ?? null, members: await getMembers(db) };
+    return { household: h.rows[0] ?? null, members: await getMembers(db), managed: await getManagedPeople(db) };
   });
+  const mine = d.managed.filter((m) => m.managed_by === userId);
+  const partners = d.managed.filter((m) => m.managed_by !== userId);
 
   return (
     <div style={{ maxWidth: 760 }}>
@@ -70,6 +79,44 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
           </form>
         </div>
       )}
+
+      <div className="card" style={{ marginTop: 18 }}>
+        <h2>People you manage</h2>
+        <p className="small muted">For someone without their own login, such as your child. You add their accounts and update them at your check-in. Their money is kept apart from yours, and you choose whether it counts in the combined total. A partner in your household sees their name and total, but not their accounts.</p>
+        {d.managed.length > 0 && (
+          <ul className="list" style={{ marginBottom: 14 }}>
+            {mine.map((m) => (
+              <li key={m.user_id} style={{ display: 'block' }}>
+                <form action={renameManagedPerson} className="row" style={{ marginBottom: 10 }}>
+                  <input type="hidden" name="id" value={m.user_id} />
+                  <input name="name" type="text" required maxLength={120} defaultValue={m.name} style={{ maxWidth: 220 }} aria-label={`${m.name}: name`} />
+                  <button className="btn ghost small">Rename</button>
+                </form>
+                <div className="row">
+                  <form action={setInTotal} className="row" style={{ gap: 8 }}>
+                    <input type="hidden" name="id" value={m.user_id} />
+                    <input type="hidden" name="in_total" value={m.in_total ? '0' : '1'} />
+                    <span className={m.in_total ? 'tag peri' : 'tag'}>{m.in_total ? 'In combined total' : 'Left out of combined total'}</span>
+                    <button className="btn secondary small">{m.in_total ? 'Leave out' : 'Include'}</button>
+                  </form>
+                  <Link className="btn secondary small" href={`/accounts/new?owner=${m.user_id}`}>+ Add account</Link>
+                  <ConfirmButton
+                    action={removeManagedPerson} fields={{ id: m.user_id }} tone="ghost"
+                    label="Remove" confirmLabel="Yes, remove" question={`Remove ${m.name}?`}
+                  />
+                </div>
+              </li>
+            ))}
+            {partners.map((m) => (
+              <li key={m.user_id}><strong>{m.name}</strong><span className="small muted">managed by your partner · {m.in_total ? 'in combined total' : 'left out of combined total'}</span></li>
+            ))}
+          </ul>
+        )}
+        <form action={addManagedPerson} className="row">
+          <input name="name" type="text" required maxLength={120} placeholder="Name" style={{ maxWidth: 220 }} aria-label="Name of the person to add" />
+          <button className="btn small">Add person</button>
+        </form>
+      </div>
     </div>
   );
 }

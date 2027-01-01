@@ -12,6 +12,7 @@
 - **Invite codes** are 12 characters from a cryptographically strong random source.
 - **Each code works once.** A new one is made as soon as someone joins, and you can make a new one at any time.
 - **Two people per household.**
+- **People you manage** (e.g. a child) have no login. Only their manager can see or change their accounts; a partner sees their name and total. Nobody can make themselves, or anyone else's profile, managed by another person.
 - **Five join attempts per hour per person**, so codes can't be guessed.
 
 **Sign-in (Neon Auth)**
