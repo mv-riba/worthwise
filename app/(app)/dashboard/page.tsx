@@ -114,7 +114,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <input type="hidden" name="id" value={m.user_id} />
               <input type="hidden" name="in_total" value={m.in_total ? '0' : '1'} />
               <span>{m.name} is {m.in_total ? 'included in' : 'left out of'} this total.</span>
-              {m.managed_by === userId && <button className="btn secondary small" type="submit">{m.in_total ? `Leave ${m.name} out` : `Include ${m.name}`}</button>}
+              <button className="btn secondary small" type="submit">{m.in_total ? `Leave ${m.name} out` : `Include ${m.name}`}</button>
             </form>
           ))}
         </div>

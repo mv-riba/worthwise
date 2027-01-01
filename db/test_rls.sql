@@ -172,10 +172,21 @@ begin; set local role worthwise_app; select pg_temp.as_user('mikko');
 select name, net_worth, in_total from household_monthly_summary('EUR') where month = '2026-11-01' and managed_by is not null;
 select count(*) as accounts from accounts where name = 'Kid savings';
 select count(*) as snapshots from snapshots where account_id = '00000000-0000-0000-0000-000000000009';
-\echo '-- Mikko cannot change Kid (expect not_found, and in_total still t, name still Kid):'
+\echo '-- Mikko cannot remove or rename Kid (expect not_found, name still Kid), but can leave Kid out of his own total (expect f):'
 select remove_managed_person(:'kid');
 select set_managed_in_total(:'kid', false); select rename_managed_person(:'kid', 'Hacked');
-select name, in_total from profiles where user_id = :'kid';
+select name from profiles where user_id = :'kid';
+select in_total from household_monthly_summary('EUR') where managed_by is not null and month = '2026-11-01';
+commit;
+\echo '== Maria is not affected by his choice, and cannot see it (expect t, then 0):'
+begin; set local role worthwise_app; select pg_temp.as_user('maria');
+select in_total from household_monthly_summary('EUR') where managed_by is not null and month = '2026-11-01';
+select count(*) as exclusions from total_exclusions;
+commit;
+\echo '== Eve tries to leave Kid out (expect 0 rows saved for her):'
+begin; set local role worthwise_app; select pg_temp.as_user('eve');
+select set_managed_in_total(:'kid', false);
+select count(*) as exclusions from total_exclusions;
 commit;
 \echo '== Eve sees nothing of Kid (expect 0, 0):'
 begin; set local role worthwise_app; select pg_temp.as_user('eve');
@@ -199,7 +210,7 @@ rollback;
 \echo '== Maria: leave out (expect f), remove while he has accounts (expect has_accounts), then after deleting them (expect removed):'
 begin; set local role worthwise_app; select pg_temp.as_user('maria');
 select set_managed_in_total(:'kid', false);
-select in_total from profiles where user_id = :'kid';
+select in_total from household_monthly_summary('EUR') where managed_by is not null and month = '2026-11-01';
 select remove_managed_person(:'kid');
 delete from accounts where id = '00000000-0000-0000-0000-000000000009';
 select remove_managed_person(:'kid');

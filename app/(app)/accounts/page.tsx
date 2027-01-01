@@ -80,7 +80,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
               <h2>{m.name}’s accounts</h2>
               <Link className="btn secondary small" href={`/accounts/new?owner=${m.user_id}`}>+ Add for {m.name}</Link>
             </div>
-            <p className="small muted">You manage these. They’re kept apart from your own net worth and {m.in_total ? 'count' : 'don’t count'} in the combined total. <Link href="/household">Change</Link></p>
+            <p className="small muted">You manage these. They’re kept apart from your own net worth and {m.in_total ? 'count' : 'don’t count'} in your combined total. <Link href="/household">Change</Link></p>
             {list.length > 0 ? <ul className="list">{list.map(item)}</ul> : <p className="small muted" style={{ marginBottom: 0 }}>No accounts yet.</p>}
           </div>
         );

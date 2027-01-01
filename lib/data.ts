@@ -30,7 +30,7 @@ export type AccountRow = {
 export type ShareRow = { id: string; account_id: string; user_id: string | null; external_name: string | null; share_pct: number; name: string | null };
 export type Member = { user_id: string; name: string; email: string | null; display_currency: string };
 
-/** Someone without a login (e.g. a child) whose accounts are kept up to date by managed_by. */
+/** Someone without a login (e.g. a child) whose accounts are kept up to date by managed_by. in_total is the viewer's own choice. */
 export type ManagedPerson = { user_id: string; name: string; managed_by: string; in_total: boolean };
 
 export type SummaryRow = {
@@ -59,7 +59,9 @@ export async function getMembers(db: Db): Promise<Member[]> {
 /** People managed by you or by your partner. Only the manager can see and edit their accounts. */
 export async function getManagedPeople(db: Db): Promise<ManagedPerson[]> {
   const r = await db.query<ManagedPerson>(
-    'select user_id, name, managed_by, in_total from profiles where managed_by is not null order by created_at, name',
+    `select p.user_id, p.name, p.managed_by,
+        not exists (select 1 from total_exclusions x where x.managed_id = p.user_id and x.user_id = app_uid()) as in_total
+       from profiles p where p.managed_by is not null order by p.created_at, p.name`,
   );
   return r.rows;
 }
