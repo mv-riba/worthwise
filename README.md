@@ -50,7 +50,7 @@ If a browser window opens asking you to sign in to Neon, finish signing in there
 npm run db:setup
 ```
 
-This runs `db/schema.sql` and then a check. It should print 8 tables, all with `rls_on: true`, followed by `Accounts visible to a stranger (should be 0): 0`.
+This runs `db/schema.sql` and then a check. It should print 9 tables, all with `rls_on: true`, followed by `Accounts visible to a stranger (should be 0): 0`.
 
 *(Alternative: paste the whole of `db/schema.sql` into the Neon **SQL Editor** and press Run, then do the same with `db/check.sql`.)*
 
@@ -97,6 +97,7 @@ See [SECURITY.md](SECURITY.md) for how your data is protected, and a one-time ch
 | **snapshots** | One balance per account per month, in the account's own currency. |
 | **checkins** | One row per person per month: last month's spendings as you typed them in. (An old income column is kept but no longer used.) |
 | **property_values** | Each property's monthly market value, and whether it came from the price index or from you. |
+| **total_exclusions** | Which managed people (e.g. a child) each person leaves out of their own combined total. |
 | **exchange_rates** | How much of each currency one euro bought that month, so past totals stay accurate. |
 
 ### Privacy and security
@@ -114,7 +115,7 @@ See [SECURITY.md](SECURITY.md) for how your data is protected, and a one-time ch
 On the **Household** page you can add someone who has no login of their own. You add their accounts (choose them under **Who owns this?**) and update them in your own monthly check-in.
 
 - Their money never counts in your own net worth. They get their own tab on the dashboard.
-- You choose whether they count in the **Combined** total. The setting applies to the whole household.
+- You choose whether they count in your **Combined** total. Your partner has the same switch for their own view, so your totals differ if you choose differently.
 - Only you can see and edit their accounts. Your partner sees their name and total.
 - They don't use up the household's two places, and up to 10 people can be added.
 - A person can only be removed once they have no accounts, so their money can't fall back to you by accident.

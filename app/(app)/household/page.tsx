@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/session';
 import { withUser } from '@/lib/db';
-import { getManagedPeople, getMembers } from '@/lib/data';
+import { getManagedPeople, getMembers, type ManagedPerson } from '@/lib/data';
 import { ConfirmButton } from '@/components/ConfirmButton';
 import {
   addManagedPerson, createHousehold, joinHousehold, leaveHousehold, regenerateInviteCode, removeManagedPerson, renameHousehold,
@@ -27,6 +27,15 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
   });
   const mine = d.managed.filter((m) => m.managed_by === userId);
   const partners = d.managed.filter((m) => m.managed_by !== userId);
+
+  const totalSwitch = (m: ManagedPerson) => (
+    <form action={setInTotal} className="row" style={{ gap: 8 }}>
+      <input type="hidden" name="id" value={m.user_id} />
+      <input type="hidden" name="in_total" value={m.in_total ? '0' : '1'} />
+      <span className={m.in_total ? 'tag peri' : 'tag'}>{m.in_total ? 'In your combined total' : 'Left out of your combined total'}</span>
+      <button className="btn secondary small">{m.in_total ? 'Leave out' : 'Include'}</button>
+    </form>
+  );
 
   return (
     <div style={{ maxWidth: 760 }}>
@@ -82,7 +91,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
 
       <div className="card" style={{ marginTop: 18 }}>
         <h2>People you manage</h2>
-        <p className="small muted">For someone without their own login, such as your child. You add their accounts and update them at your check-in. Their money is kept apart from yours, and you choose whether it counts in the combined total. A partner in your household sees their name and total, but not their accounts.</p>
+        <p className="small muted">For someone without their own login, such as your child. You add their accounts and update them at your check-in. Their money is kept apart from yours, and you choose whether it counts in your combined total. A partner in your household sees their name and total, but not their accounts, and makes their own choice for their own combined view.</p>
         {d.managed.length > 0 && (
           <ul className="list" style={{ marginBottom: 14 }}>
             {mine.map((m) => (
@@ -93,12 +102,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
                   <button className="btn ghost small">Rename</button>
                 </form>
                 <div className="row">
-                  <form action={setInTotal} className="row" style={{ gap: 8 }}>
-                    <input type="hidden" name="id" value={m.user_id} />
-                    <input type="hidden" name="in_total" value={m.in_total ? '0' : '1'} />
-                    <span className={m.in_total ? 'tag peri' : 'tag'}>{m.in_total ? 'In combined total' : 'Left out of combined total'}</span>
-                    <button className="btn secondary small">{m.in_total ? 'Leave out' : 'Include'}</button>
-                  </form>
+                  {totalSwitch(m)}
                   <Link className="btn secondary small" href={`/accounts/new?owner=${m.user_id}`}>+ Add account</Link>
                   <ConfirmButton
                     action={removeManagedPerson} fields={{ id: m.user_id }} tone="ghost"
@@ -108,7 +112,10 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
               </li>
             ))}
             {partners.map((m) => (
-              <li key={m.user_id}><strong>{m.name}</strong><span className="small muted">managed by your partner · {m.in_total ? 'in combined total' : 'left out of combined total'}</span></li>
+              <li key={m.user_id} style={{ flexWrap: 'wrap' }}>
+                <span><strong>{m.name}</strong> <span className="small muted">managed by your partner</span></span>
+                {totalSwitch(m)}
+              </li>
             ))}
           </ul>
         )}

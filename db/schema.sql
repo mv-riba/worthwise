@@ -59,7 +59,7 @@ create table if not exists profiles (
   display_currency  char(3) not null default 'EUR',
   household_id      uuid references households(id) on delete set null,
   managed_by        text references profiles(user_id) on delete cascade,  -- set for people without a login, e.g. a child
-  in_total          boolean not null default true,                        -- managed people: count in the combined total?
+  in_total          boolean not null default true,                        -- no longer used: see total_exclusions
   created_at        timestamptz not null default now()
 );
 
@@ -182,6 +182,23 @@ alter table checkins add column if not exists spending_currency char(3);
 alter table profiles add column if not exists managed_by text references profiles(user_id) on delete cascade;
 alter table profiles add column if not exists in_total boolean not null default true;
 create index if not exists profiles_managed_by_idx on profiles(managed_by);
+
+-- Who leaves which managed person out of their own combined total. Each partner
+-- chooses for themselves; no row means the person is included.
+create table if not exists total_exclusions (
+  user_id     text not null references profiles(user_id) on delete cascade,  -- whose combined total
+  managed_id  text not null references profiles(user_id) on delete cascade,  -- who is left out
+  primary key (user_id, managed_id)
+);
+-- Carry over the earlier household-wide setting to both partners, once.
+insert into total_exclusions (user_id, managed_id)
+  select v.user_id, p.user_id
+  from profiles p
+  join profiles m on m.user_id = p.managed_by
+  join profiles v on v.user_id = m.user_id or (v.household_id is not null and v.household_id = m.household_id)
+  where not p.in_total
+  on conflict do nothing;
+update profiles set in_total = true where managed_by is not null and not in_total;
 
 -- Security hardening (v3)
 alter table households alter column invite_code set default new_invite_code();
@@ -332,10 +349,19 @@ language sql volatile security definer set search_path = public as $$
    where user_id = p_id and managed_by = app_uid() and nullif(trim(p_name), '') is not null
 $$;
 
+-- Your own choice, for people managed by you or by your partner.
 create or replace function set_managed_in_total(p_id text, p_in_total boolean) returns void
-language sql volatile security definer set search_path = public as $$
-  update profiles set in_total = p_in_total where user_id = p_id and managed_by = app_uid()
-$$;
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if app_uid() is null or not exists (
+    select 1 from profiles where user_id = p_id and managed_by is not null and is_household_member(managed_by)
+  ) then return; end if;
+  if p_in_total then
+    delete from total_exclusions where user_id = app_uid() and managed_id = p_id;
+  else
+    insert into total_exclusions (user_id, managed_id) values (app_uid(), p_id) on conflict do nothing;
+  end if;
+end $$;
 
 -- Returns 'removed', 'has_accounts' or 'not_found'. Refuses while the person still
 -- has accounts, because those would otherwise fall back to their manager.
@@ -405,7 +431,7 @@ end $$;
 --    Joint accounts are split by ownership share, so the combined total
 --    never counts them twice.
 --    People managed by you or your partner (e.g. a child) get their own
---    rows, marked with managed_by and whether they count in the total.
+--    rows, marked with managed_by and whether you count them in your total.
 -- ---------------------------------------------------------------------
 drop function if exists household_monthly_summary(char);
 create or replace function household_monthly_summary(p_display char(3))
@@ -431,7 +457,8 @@ language sql stable security definer set search_path = public as $$
   members as (
     select u.user_id, u.name, null::text as managed_by, true as in_total from app_users u
     union all
-    select p.user_id, p.name, p.managed_by, p.in_total
+    select p.user_id, p.name, p.managed_by,
+      not exists (select 1 from total_exclusions x where x.user_id = app_uid() and x.managed_id = p.user_id)
     from profiles p join app_users u on u.user_id = p.managed_by
   ),
   shares as (
@@ -517,6 +544,7 @@ alter table checkins         enable row level security;
 alter table snapshots        enable row level security;
 alter table property_values  enable row level security;
 alter table exchange_rates   enable row level security;
+alter table total_exclusions enable row level security;
 
 -- Households: you see only your own; changes go through the functions above.
 drop policy if exists households_select on households;
@@ -567,6 +595,11 @@ create policy shares_write on ownership_shares for all to worthwise_app
   using (can_see_account(account_id))
   with check (can_see_account(account_id) and (user_id is null or is_household_member(user_id) or is_managed_by_me(user_id)));
 
+-- Total exclusions: you see only your own; changes go through set_managed_in_total().
+drop policy if exists total_exclusions_select on total_exclusions;
+create policy total_exclusions_select on total_exclusions for select to worthwise_app
+  using (user_id = app_uid());
+
 -- Check-ins: your own only.
 drop policy if exists checkins_all on checkins;
 create policy checkins_all on checkins for all to worthwise_app
@@ -600,6 +633,8 @@ grant update (name, email, display_currency) on profiles to worthwise_app;  -- n
 grant select, insert, update, delete on accounts, ownership_shares, checkins, snapshots, property_values to worthwise_app;
 revoke insert, update, delete on exchange_rates from worthwise_app;
 grant select on exchange_rates to worthwise_app;
+revoke insert, update, delete on total_exclusions from worthwise_app;
+grant select on total_exclusions to worthwise_app;
 revoke all on rate_limit_events from worthwise_app;
 
 revoke execute on function my_household(), is_household_member(text), can_see_account(uuid),

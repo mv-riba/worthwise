@@ -92,7 +92,7 @@ export async function renameManagedPerson(fd: FormData) {
   redirect('/household');
 }
 
-/** Counts a managed person in the combined total, or leaves them out. Stays on the page it was clicked on. */
+/** Counts a managed person in your own combined total, or leaves them out (your partner's view doesn't change). Stays on the page it was clicked on. */
 export async function setInTotal(fd: FormData) {
   const { userId } = await requireUser();
   await withUser(userId, (db) =>
